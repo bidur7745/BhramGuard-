@@ -56,6 +56,11 @@ env/
 Thumbs.db
 *.pem
 changes log.md
+/docs/
+
+# Browser test output
+playwright-report/
+test-results/
 
 # Editors
 .vscode/
