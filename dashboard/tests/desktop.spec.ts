@@ -33,24 +33,20 @@ test("desktop navigation reaches each implemented destination", async ({
 
 test("keyboard users can skip navigation and operate the sample", async ({
   page,
-  browserName,
 }) => {
-  // WebKit defaults to form-only Tab navigation; Option/Alt+Tab includes links.
-  // https://github.com/microsoft/playwright/issues/5609
-  const nextControl = browserName === "webkit" ? "Alt+Tab" : "Tab";
-  await page.keyboard.press(nextControl);
+  await page.keyboard.press("Tab");
   await expect(
     page.getByRole("link", { name: "Skip to content" }),
   ).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/#main$/);
-  await page.keyboard.press(nextControl);
+  await page.keyboard.press("Tab");
   await expect(
     page.getByRole("button", { name: "Explore a sample scan" }),
   ).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.locator("#scan-preview")).toBeFocused();
-  await page.keyboard.press(nextControl);
+  await page.keyboard.press("Tab");
   await expect(
     page.getByRole("button", { name: "Reset example" }),
   ).toBeFocused();
