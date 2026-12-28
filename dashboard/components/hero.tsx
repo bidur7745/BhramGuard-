@@ -77,7 +77,6 @@ export function Hero() {
   return (
     <section ref={hero} id="home" className="hero" aria-labelledby="hero-title">
       <div className="hero-atmosphere" aria-hidden="true" />
-      <div className="cursor-halo" aria-hidden="true" />
       <div className="shell hero-grid">
         <div className="hero-copy">
           <p className="intro">

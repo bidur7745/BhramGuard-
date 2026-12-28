@@ -56,7 +56,7 @@ test("keyboard users can skip navigation and operate the sample", async ({
   ).toBeVisible();
 });
 
-test("pointer tilt and cursor tracking stop when leaving the hero or reducing motion", async ({
+test("hero tilt resets while cursor tracking continues into the navbar", async ({
   page,
 }) => {
   const lens = page.locator(".lens-plane");
@@ -69,7 +69,8 @@ test("pointer tilt and cursor tracking stop when leaving the hero or reducing mo
     .poll(() => lens.evaluate((el) => getComputedStyle(el).transform))
     .not.toBe(moved);
   await page.mouse.move(100, 40);
-  await expect(page.locator(".cursor-halo")).toHaveCSS("opacity", "0");
+  await expect(page.locator(".cursor-halo")).toHaveCSS("opacity", "1");
+  await expect(lens).toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, 0)");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect(lens).toHaveCSS("transform", "none");
   await expect(page.locator(".cursor-halo")).toBeHidden();
