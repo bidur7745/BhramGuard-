@@ -1,4 +1,16 @@
-This is a [Plasmo extension](https://docs.plasmo.com/) project bootstrapped with [`plasmo init`](https://www.npmjs.com/package/plasmo).
+# BhramGuard extension — Phase 1
+
+The popup is a local, fixture-driven preview. It does not analyze inputs, call the backend, or read browser pages. Select Message or Link, enter content, choose an example outcome, and click Preview scan. Scores are examples unrelated to the submitted input. Closing the popup clears its state.
+
+Run `npm ci` before the commands below. No backend or environment variables are needed for this phase.
+
+## Checks
+
+Run `npm run typecheck` and `npm test`. On a fresh machine, first install the test browser with `npx playwright install chromium`.
+
+The tests exercise the production popup bundle served locally: validation, result states, retry, keyboard interaction, layout, and axe accessibility. Installed-extension integration testing will follow when browser APIs are introduced.
+
+Load `build/chrome-mv3-prod` with **Load unpacked** in Chrome's extension developer mode to review the production popup. This preview is not a store-ready release. Dependency audit findings remain to be addressed before release.
 
 ## Getting Started
 

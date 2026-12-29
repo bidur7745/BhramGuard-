@@ -1,13 +1,15 @@
 {
   "name": "bhramguard-extension",
-  "displayName": "Bhramguard extension",
+  "displayName": "BhramGuard Preview",
   "version": "0.0.1",
-  "description": "BhramGuard uses hybrid ML/LLM analysis to detect and explain AI-generated phishing and social engineering attempts in real time, before users fall for them. ",
+  "description": "Preview BhramGuard's message and link inspection interface with local example results. Live analysis is not connected yet.",
   "author": "BIDUR SIWAKOTI",
   "scripts": {
     "dev": "plasmo dev",
     "build": "plasmo build",
-    "package": "plasmo package"
+    "package": "plasmo package",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && playwright test"
   },
   "dependencies": {
     "plasmo": "0.90.5",
@@ -15,17 +17,18 @@
     "react-dom": "18.2.0"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@ianvs/prettier-plugin-sort-imports": "4.1.1",
+    "@playwright/test": "1.66.0",
     "@types/chrome": "0.0.258",
     "@types/node": "20.11.5",
     "@types/react": "18.2.48",
     "@types/react-dom": "18.2.18",
+    "playwright-core": "1.66.0",
     "prettier": "3.2.4",
     "typescript": "5.3.3"
   },
   "manifest": {
-    "host_permissions": [
-      "https://*/*"
-    ]
+    "host_permissions": []
   }
 }
