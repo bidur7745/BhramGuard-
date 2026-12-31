@@ -7,6 +7,40 @@ import type { Mode, ScanState } from "./lib/contracts"
 
 import "./style.css"
 
+function ScanIcon({ kind }: { kind: "message" | "link" | "shield" | "arrow" }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true">
+      {kind === "message" ? (
+        <>
+          <path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 3V6a2 2 0 0 1 2-2Z" />
+          <path d="M7 9h10M7 13h6" />
+        </>
+      ) : kind === "link" ? (
+        <>
+          <path
+            d="m10 14 4-4M8 16l-1 1a4 4 0 0 1-6-6l4-4a4 4 0 0 1 6 0M16 8l1-1a4 4 0 0 1 6 6l-4 4a4 4 0 0 1-6 0"
+            transform="translate(1 0) scale(.9 1)"
+          />
+        </>
+      ) : kind === "shield" ? (
+        <>
+          <path d="m12 2 8 3v6c0 5-5 9-8 11-3-2-8-6-8-11V5Z" />
+          <path d="M12 8v5m0 4v.1" />
+        </>
+      ) : (
+        <path d="M5 12h14m-5-5 5 5-5 5" />
+      )}
+    </svg>
+  )
+}
+
 async function message(data: object): Promise<ScanState> {
   if (!globalThis.chrome?.runtime?.sendMessage)
     throw new Error("Open this popup from the installed extension.")
@@ -133,18 +167,30 @@ function IndexPopup() {
         <span className="brand-mark">
           <img src={logo} alt="" />
         </span>
-        <span className="brand">BhramGuard</span>
+        <span className="brand">
+          BhramGuard
+          <span className="brand-subtitle">Clarity before you click</span>
+        </span>
         <span className="badge">Guest</span>
       </header>
-      <section className="intro">
-        <h1>Pause. Inspect. Decide.</h1>
-        <p>A closer look before your next click.</p>
+      <section className={`intro ${scanning ? "is-scanning" : ""}`}>
+        <div className="intro-copy">
+          <span className="capability">Manual scanning</span>
+          <h1>
+            A closer look.
+            <br />A clearer decision.
+          </h1>
+          <p>Check a message or link before you act.</p>
+        </div>
+        <div className="scan-emblem" aria-hidden="true">
+          <span className="orbit" />
+          <span className="emblem-core">
+            <ScanIcon kind="shield" />
+          </span>
+        </div>
       </section>
-      <aside className="notice">
-        <span className="dot" />
-        <span>Scan sends only your pasted input to the analysis service.</span>
-      </aside>
       <form
+        className="scan-panel"
         onSubmit={(event) => {
           event.preventDefault()
           void scan()
@@ -163,6 +209,7 @@ function IndexPopup() {
                   setMode(value)
                   setInput("")
                 }}>
+                <ScanIcon kind={value} />
                 {value === "message" ? "Message" : "Link"}
               </button>
             ))}
@@ -176,7 +223,7 @@ function IndexPopup() {
             ref={field}
             id="scan-input"
             value={input}
-            rows={mode === "message" ? 4 : 2}
+            rows={mode === "message" ? 3 : 2}
             spellCheck={false}
             aria-invalid={!!validation}
             aria-describedby={
@@ -205,18 +252,24 @@ function IndexPopup() {
             </p>
           )}
           <button className="primary scan-button" type="submit">
-            {!ready
-              ? "Restoring scan…"
-              : scanning
-                ? "Scanning…"
-                : state.status === "error" || connectionError
-                  ? "Retry scan"
-                  : "Scan now"}
+            <span>
+              {!ready
+                ? "Restoring scan…"
+                : scanning
+                  ? "Scanning…"
+                  : state.status === "error" || connectionError
+                    ? "Retry scan"
+                    : "Scan now"}
+            </span>
+            <ScanIcon kind="arrow" />
           </button>
+          <p className="submission-note">
+            Only your pasted input is sent for analysis.
+          </p>
         </fieldset>
       </form>
       <section
-        className={`output ${result?.risk_level || ""}`}
+        className={`output ${result?.risk_level || ""} ${state.status === "idle" && !connectionError ? "is-empty" : ""} ${connectionError || state.status === "error" ? "has-error" : ""}`}
         aria-live="polite"
         aria-atomic="true"
         aria-busy={scanning}>
@@ -226,10 +279,18 @@ function IndexPopup() {
             <p>{connectionError}</p>
           </>
         ) : state.status === "idle" ? (
-          <p>Your scan result will appear here.</p>
+          <>
+            <span className="empty-symbol">
+              <ScanIcon kind="shield" />
+            </span>
+            <div>
+              <span className="empty-title">Ready when you are</span>
+              <p>Your scan result will appear here.</p>
+            </div>
+          </>
         ) : null}
         {scanning && (
-          <p>
+          <p className="scanning-copy">
             Analyzing your {mode === "message" ? "message" : "link"}. You can
             close this popup and return to your result.
           </p>
@@ -291,9 +352,20 @@ function IndexPopup() {
         )}
       </section>
       <footer>
-        <span>Guest scans are not saved to account history.</span>
-        <span>Last result available for 15 minutes this browser session.</span>
-        <span className="api-origin">Service: {API_ORIGIN}</span>
+        <details>
+          <summary>
+            Privacy &amp; connection
+            <span className="details-plus" aria-hidden="true">
+              +
+            </span>
+          </summary>
+          <div className="privacy-content">
+            <p>Guest scans are not saved to account history.</p>
+            <p>Last result available for 15 minutes this browser session.</p>
+            <p>Automatic page scanning is not enabled in this version.</p>
+            <span className="api-origin">Service: {API_ORIGIN}</span>
+          </div>
+        </details>
       </footer>
     </main>
   )

@@ -2,6 +2,49 @@ import AxeBuilder from "@axe-core/playwright"
 
 import { expect, fixture, test } from "./extension"
 
+test("privacy panel and compact popup remain usable with reduced motion", async ({
+  popup: page,
+  api
+}, testInfo) => {
+  await expect(page.getByRole("button", { name: "Scan now" })).toBeEnabled()
+  await expect(page.getByText("Manual scanning", { exact: true })).toBeVisible()
+  await page.screenshot({
+    path: testInfo.outputPath("idle.png"),
+    fullPage: true
+  })
+  await page.setViewportSize({ width: 320, height: 480 })
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await page
+    .locator("summary")
+    .filter({ hasText: "Privacy & connection" })
+    .click()
+  await expect(
+    page.getByText("Automatic page scanning is not enabled in this version.")
+  ).toBeVisible()
+  await expect(
+    page.getByText("Guest scans are not saved to account history.")
+  ).toBeVisible()
+  expect(api.requests).toHaveLength(0)
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth
+    )
+  ).toBe(true)
+  await page.screenshot({
+    path: testInfo.outputPath("compact.png"),
+    fullPage: true
+  })
+  expect(
+    (await new AxeBuilder({ page }).include("main").analyze()).violations
+  ).toEqual([])
+  api.delay = 1000
+  await page.getByRole("textbox").fill("Example")
+  await page.getByRole("button", { name: "Scan now" }).click()
+  await expect(page.locator(".intro")).toHaveClass(/is-scanning/)
+  await expect(page.locator(".orbit")).toHaveCSS("animation-name", "none")
+  await expect(page.getByRole("heading", { name: "High risk" })).toBeVisible()
+})
+
 test("rejects blank and oversized input and focuses the field", async ({
   popup: page,
   api
