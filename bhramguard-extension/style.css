@@ -176,6 +176,31 @@ select {
 .primary:hover {
   background: #84e7de;
 }
+.scan-button {
+  margin-top: 16px;
+}
+.model-results {
+  margin: 12px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid #294150;
+}
+.model-results > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+}
+.model-results dt {
+  overflow-wrap: anywhere;
+}
+.model-results dd {
+  margin: 0;
+  text-align: right;
+  flex-shrink: 0;
+}
+.api-origin {
+  overflow-wrap: anywhere;
+}
 button:disabled,
 fieldset:disabled {
   cursor: wait;

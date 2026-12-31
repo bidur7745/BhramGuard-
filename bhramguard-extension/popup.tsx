@@ -1,87 +1,132 @@
 import logo from "data-base64:~assets/brand.png"
 import { useEffect, useRef, useState } from "react"
 
+import { API_ORIGIN } from "./lib/api"
+import { inputError, limits } from "./lib/contracts"
+import type { Mode, ScanState } from "./lib/contracts"
+
 import "./style.css"
 
-const examples = {
-  low: {
-    label: "Low risk",
-    score: 12,
-    detail:
-      "An example of a low-risk result. A low score is not a guarantee of safety."
-  },
-  medium: {
-    label: "Medium risk",
-    score: 46,
-    detail: "An example worth a closer look. Verify the sender before acting."
-  },
-  high: {
-    label: "High risk",
-    score: 78,
-    detail:
-      "An example of a high-risk result. Verify requests through a trusted channel."
-  },
-  critical: {
-    label: "Critical risk",
-    score: 96,
-    detail:
-      "An example of a critical-risk result. Pause before sharing information or opening links."
+async function message(data: object): Promise<ScanState> {
+  if (!globalThis.chrome?.runtime?.sendMessage)
+    throw new Error("Open this popup from the installed extension.")
+  let timer: ReturnType<typeof setTimeout>
+  try {
+    const reply = await Promise.race([
+      chrome.runtime.sendMessage(data),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () =>
+            reject(
+              new Error(
+                "The extension stopped responding. Reopen it to recover your scan."
+              )
+            ),
+          5000
+        )
+      })
+    ])
+    if (reply?.error || !reply?.state)
+      throw new Error(
+        reply?.error ||
+          "The extension returned no state. Reopen it to recover your scan."
+      )
+    return reply.state
+  } finally {
+    clearTimeout(timer)
   }
 }
-type Scenario = keyof typeof examples | "unavailable"
-type Status = "idle" | "scanning" | "result" | "error"
 
 function IndexPopup() {
-  const [mode, setMode] = useState<"message" | "link">("message")
+  const [mode, setMode] = useState<Mode>("message")
   const [input, setInput] = useState("")
-  const [scenario, setScenario] = useState<Scenario>("high")
-  const [status, setStatus] = useState<Status>("idle")
+  const [state, setState] = useState<ScanState>({ status: "idle" })
+  const [ready, setReady] = useState(false)
   const [validation, setValidation] = useState("")
-  const timer = useRef<ReturnType<typeof setTimeout>>()
-  const busy = useRef(false)
+  const [connectionError, setConnectionError] = useState("")
   const field = useRef<HTMLTextAreaElement>(null)
-  const result = examples[scenario === "unavailable" ? "high" : scenario]
-  useEffect(() => () => clearTimeout(timer.current), [])
+  const busy = useRef(false)
+  const mounted = useRef(true)
+  const generation = useRef(0)
+  const scanning = state.status === "pending"
+  const result = state.status === "result" ? state.result : null
+  const limit = mode === "message" ? limits.text : limits.url
 
-  function reset() {
-    clearTimeout(timer.current)
-    busy.current = false
-    setStatus("idle")
-    setValidation("")
-  }
-  function scan() {
-    if (busy.current) return
-    let error = ""
-    if (!input.trim())
-      error = `Enter a ${mode === "message" ? "message" : "link"} first.`
-    else if (input.length > 5000)
-      error = "Keep your preview input under 5,000 characters."
-    else if (mode === "link") {
+  useEffect(() => {
+    mounted.current = true
+    message({ type: "scan:status" })
+      .then((next) => {
+        if (!mounted.current) return
+        setState(next)
+        if (next.status !== "idle") setMode(next.mode)
+      })
+      .catch((error) => {
+        if (mounted.current) setConnectionError(error.message)
+      })
+      .finally(() => {
+        if (mounted.current) setReady(true)
+      })
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!scanning) return
+    let cancelled = false
+    let timer: ReturnType<typeof setTimeout>
+    async function poll() {
       try {
-        const url = new URL(input.trim())
-        if (
-          !["https:", "http:"].includes(url.protocol) ||
-          !url.hostname ||
-          url.username ||
-          url.password
-        )
-          throw new Error()
-      } catch {
-        error = "Enter a complete http:// or https:// link without credentials."
+        const next = await message({ type: "scan:status" })
+        if (!cancelled) {
+          setState(next)
+          if (next.status === "pending") timer = setTimeout(poll, 500)
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setConnectionError(error.message)
+          setState({ status: "idle" })
+        }
       }
     }
+    timer = setTimeout(poll, 500)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [scanning])
+
+  function reset() {
+    generation.current++
+    setState({ status: "idle" })
+    setValidation("")
+    setConnectionError("")
+  }
+  async function scan() {
+    if (busy.current || scanning) return
+    const error = inputError(mode, input)
     setValidation(error)
     if (error) {
       field.current?.focus()
       return
     }
     busy.current = true
-    setStatus("scanning")
-    timer.current = setTimeout(() => {
+    setConnectionError("")
+    setState({ status: "pending", id: "starting", mode, updatedAt: Date.now() })
+    const request = ++generation.current
+    try {
+      const next = await message({ type: "scan:start", mode, input })
+      if (mounted.current && request === generation.current) setState(next)
+    } catch (error) {
+      if (mounted.current && request === generation.current) {
+        setState({ status: "idle" })
+        setConnectionError(error.message)
+      }
+    } finally {
       busy.current = false
-      setStatus(scenario === "unavailable" ? "error" : "result")
-    }, 750)
+    }
   }
+
   return (
     <main>
       <header>
@@ -89,7 +134,7 @@ function IndexPopup() {
           <img src={logo} alt="" />
         </span>
         <span className="brand">BhramGuard</span>
-        <span className="badge">Preview</span>
+        <span className="badge">Guest</span>
       </header>
       <section className="intro">
         <h1>Pause. Inspect. Decide.</h1>
@@ -97,15 +142,15 @@ function IndexPopup() {
       </section>
       <aside className="notice">
         <span className="dot" />
-        Interactive preview. Nothing is sent or analyzed.
+        <span>Scan sends only your pasted input to the analysis service.</span>
       </aside>
       <form
         onSubmit={(event) => {
           event.preventDefault()
-          scan()
+          void scan()
         }}
         noValidate>
-        <fieldset disabled={status === "scanning"}>
+        <fieldset disabled={!ready || scanning}>
           <legend className="sr-only">Content to inspect</legend>
           <div className="modes" role="group" aria-label="Input type">
             {(["message", "link"] as const).map((value) => (
@@ -148,79 +193,107 @@ function IndexPopup() {
             }}
           />
           <div className="input-meta" id="input-hint">
-            <span>Local preview only</span>
-            <span>{input.length.toLocaleString()} / 5,000</span>
+            <span>No account required</span>
+            <span>
+              {Array.from(input).length.toLocaleString()} /{" "}
+              {limit.toLocaleString()}
+            </span>
           </div>
           {validation && (
             <p id="input-error" className="validation" role="alert">
               {validation}
             </p>
           )}
-          <div className="scenario">
-            <label htmlFor="scenario">Example outcome</label>
-            <select
-              id="scenario"
-              value={scenario}
-              onChange={(event) => {
-                reset()
-                setScenario(event.target.value as Scenario)
-              }}>
-              <option value="low">Low risk</option>
-              <option value="medium">Medium risk</option>
-              <option value="high">High risk</option>
-              <option value="critical">Critical risk</option>
-              <option value="unavailable">Service unavailable</option>
-            </select>
-          </div>
-          <button className="primary" type="submit">
-            {status === "scanning"
-              ? "Preparing example…"
-              : status === "error"
-                ? "Retry preview"
-                : "Preview scan"}
+          <button className="primary scan-button" type="submit">
+            {!ready
+              ? "Restoring scan…"
+              : scanning
+                ? "Scanning…"
+                : state.status === "error" || connectionError
+                  ? "Retry scan"
+                  : "Scan now"}
           </button>
         </fieldset>
       </form>
       <section
-        className={`output ${status === "result" ? scenario : ""}`}
+        className={`output ${result?.risk_level || ""}`}
         aria-live="polite"
         aria-atomic="true"
-        aria-busy={status === "scanning"}>
-        {status === "idle" && <p>Your example result will appear here.</p>}
-        {status === "scanning" && <p>Preparing your selected example…</p>}
-        {status === "error" && (
+        aria-busy={scanning}>
+        {connectionError ? (
           <>
-            <h2>Service unavailable</h2>
-            <p>
-              This is a simulated error, not a risk result. Choose another
-              example outcome to preview a successful scan.
-            </p>
+            <h2>Scan unavailable</h2>
+            <p>{connectionError}</p>
+          </>
+        ) : state.status === "idle" ? (
+          <p>Your scan result will appear here.</p>
+        ) : null}
+        {scanning && (
+          <p>
+            Analyzing your {mode === "message" ? "message" : "link"}. You can
+            close this popup and return to your result.
+          </p>
+        )}
+        {state.status === "error" && (
+          <>
+            <h2>Scan unavailable</h2>
+            <p>{state.error}</p>
+            <span className="caption">No risk result is available.</span>
           </>
         )}
-        {status === "result" && (
+        {result && (
           <>
             <div className="result-heading">
               <div>
-                <span className="caption">Example result</span>
-                <h2>{result.label}</h2>
+                <span className="caption">
+                  {state.status === "result" && state.mode === "link"
+                    ? "Link"
+                    : "Message"}{" "}
+                  scan result
+                </span>
+                <h2>
+                  {result.risk_level[0].toUpperCase() +
+                    result.risk_level.slice(1)}{" "}
+                  risk
+                </h2>
               </div>
               <div className="score">
-                {result.score}
+                {result.risk_score}
                 <span>/100</span>
               </div>
             </div>
             <div className="meter" aria-hidden="true">
-              <span style={{ width: `${result.score}%` }} />
+              <span style={{ width: `${result.risk_score}%` }} />
             </div>
-            <p>{result.detail}</p>
-            <span className="caption">
-              Sample score · unrelated to your input
-            </span>
+            <p>
+              A model risk score, not a safety guarantee. Verify unexpected
+              requests through a trusted channel.
+            </p>
+            <dl className="model-results">
+              {result.results.map((row) => (
+                <div key={row.kind}>
+                  <dt>
+                    {row.kind === "text" ? "Message model" : "Link model"}
+                    {row.best_model_name && (
+                      <span className="caption">{row.best_model_name}</span>
+                    )}
+                  </dt>
+                  <dd>
+                    {row.risk_score}/100
+                    <span className="caption">
+                      {row.label === 1 ? "Flagged" : "Not flagged"}
+                    </span>
+                  </dd>
+                </div>
+              ))}
+            </dl>
           </>
         )}
       </section>
       <footer>
-        Built for a more thoughtful click.<span>Phase 1 · Local preview</span>
+        <span>Guest scans are not saved to account history.</span>
+        <span>Last result available for 15 minutes this browser session.</span>
+        <span className="api-origin">Service: {API_ORIGIN}</span>
       </footer>
     </main>
   )

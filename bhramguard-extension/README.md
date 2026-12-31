@@ -1,45 +1,76 @@
-# BhramGuard extension — Phase 1
+# BhramGuard extension — Phase 2
 
-The popup is a local, fixture-driven preview. It does not analyze inputs, call the backend, or read browser pages. Select Message or Link, enter content, choose an example outcome, and click Preview scan. Scores are examples unrelated to the submitted input. Closing the popup clears its state.
+An on-demand guest scanner for pasted messages and HTTP(S) links. The popup sends validated input to its background worker, which calls the configured FastAPI service. Results show the returned risk tier, score, model name and classification. Errors never produce a low-risk result. No automatic webpage scanning or account UI is included yet.
 
-Run `npm ci` before the commands below. No backend or environment variables are needed for this phase.
+## Run locally
 
-## Checks
+From the repository root, with backend dependencies and `backend/.env` configured:
 
-Run `npm run typecheck` and `npm test`. On a fresh machine, first install the test browser with `npx playwright install chromium`.
+```powershell
+backend/.venv/Scripts/python.exe -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000
+```
 
-The tests exercise the production popup bundle served locally: validation, result states, retry, keyboard interaction, layout, and axe accessibility. Installed-extension integration testing will follow when browser APIs are introduced.
+The existing backend requires `DATABASE_URL` even for guest requests because it initializes a session. Guest requests do not query user history or insert scans. Model artifacts must exist under `backend/ml/models/`. Do not run migrations for this extension change.
 
-Load `build/chrome-mv3-prod` with **Load unpacked** in Chrome's extension developer mode to review the production popup. This preview is not a store-ready release. Dependency audit findings remain to be addressed before release.
+In another terminal:
 
-## Getting Started
-
-First, run the development server:
-
-```bash
-pnpm dev
-# or
+```powershell
+cd bhramguard-extension
+npm ci
 npm run dev
 ```
 
-Open your browser and load the appropriate development build. For example, if you are developing for the chrome browser, using manifest v3, use: `build/chrome-mv3-dev`.
+In Chrome's extensions page, enable Developer mode and **Load unpacked** from `build/chrome-mv3-dev`. For an optimized local build use `npm run build` and load `build/chrome-mv3-prod`. The default service is `http://127.0.0.1:8000`.
 
-You can start editing the popup by modifying `popup.tsx`. It should auto-update as you make changes. To add an options page, simply add a `options.tsx` file to the root of the project, with a react component default exported. Likewise to add a content page, add a `content.ts` file to the root of the project, importing some module and do some logic, then reload the extension on your browser.
+## API configuration
 
-For further guidance, [visit our Documentation](https://docs.plasmo.com/)
+The build wrapper injects one fixed API origin and its corresponding host permission. Requests cannot choose another destination. Only HTTP loopback or HTTPS origins are accepted; no path, query, credentials or trailing slash. Chrome host permissions are host/scheme scoped; the request URL additionally fixes the configured port and `/api/v1/scan` path.
 
-## Making production build
+For a custom local port:
 
-Run the following:
-
-```bash
-pnpm build
-# or
+```powershell
+$env:BHRAMGUARD_API_ORIGIN = 'http://127.0.0.1:8010'
 npm run build
 ```
 
-This should create a production bundle for your extension, ready to be zipped and published to the stores.
+For a release, set `BHRAMGUARD_API_ORIGIN` to the actual hosted HTTPS API origin, then run `npm run build:release`. This command fails without an explicit HTTPS origin. No production service URL has been assigned yet. Rebuild and reload after changing configuration. Never put server secrets in extension environment variables.
 
-## Submit to the webstores
+The background worker has host permission for the API; the backend does not need blanket CORS access for this flow. This was exercised by installed-extension tests and a local real-backend smoke check.
 
-The easiest way to deploy your Plasmo extension is to use the built-in [bpp](https://bpp.browser.market) GitHub action. Prior to using this action however, make sure to build your extension and upload the first version to the store to establish the basic credentials. Then, simply follow [this setup instruction](https://docs.plasmo.com/framework/workflows/submit) and you should be on your way for automated submission!
+## Validation and data handling
+
+- `../shared/scan-limits.json` is consumed by both TypeScript and Python: 5,000 Unicode code points for messages, 2,048 for URLs, and 100,000 for the backend's existing web field. Keep the shared directory when deploying the backend or building the extension.
+- URLs require HTTP(S), a hostname, and no credentials, whitespace or backslashes. Original URL case, path, query and fragment are submitted unchanged. Link scanning runs the URL model; it does not visit the link.
+- Submission is explicit. Fetch omits cookies and authorization, rejects redirects, and times out after 15 seconds. Response size is bounded and JSON/model outputs are validated at runtime.
+- Input remains only in the open popup and in memory while the request runs; it is not written to extension storage. The API receives the submitted content for inference. The current guest route does not save it to account history.
+- Only the most recent result/error and pending request metadata are retained in browser session storage. Results expire on access after 15 minutes; the browser clears session storage on restart. Closing the popup does not cancel a scan. Interrupted worker requests become an explicit error when reopening; input must then be pasted again.
+- Application code added here does not log inputs or request/response bodies. Uvicorn access logs show request paths/statuses. Hosted proxy/monitoring retention still needs review before release; no global promise of zero server retention is made.
+- Input field limits bound model input, not the entire HTTP upload before JSON parsing. Deployment-level request size and rate limits remain part of production hardening.
+
+## Checks
+
+```powershell
+npx playwright install chromium
+npm run typecheck
+npm test
+```
+
+`npm test` builds for a loopback fixture API on port 3211 and loads the real extension into Chromium. It covers messaging, guest payloads, all risk tiers, malformed responses, failure/retry, timeout, concurrent requests, popup reopening, interrupted/expired state, keyboard use and axe accessibility. Fixtures never call an external service.
+
+After tests, run `npm run build` again to restore the local API build. To compare the installed popup against a running local backend, build for that origin and run:
+
+```powershell
+node scripts/smoke.mjs http://127.0.0.1:8000
+```
+
+This optional smoke check sends two fixed benign examples both directly and through the extension and compares the returned scores. It uses real models and guest requests, with no database writes.
+
+From the repository root, run backend validation tests:
+
+```powershell
+backend/.venv/Scripts/python.exe -m pytest backend/tests/test_scan_validation.py -q
+```
+
+Dependency audit findings from Phase 1 remain. This is a development milestone, not a store-ready release. Model accuracy, hosted service hardening, browser-content extraction and accounts are later phases.
+
+References: [Chrome cross-origin requests](https://developer.chrome.com/docs/extensions/develop/concepts/network-requests), [Chrome session storage](https://developer.chrome.com/docs/extensions/reference/api/storage).

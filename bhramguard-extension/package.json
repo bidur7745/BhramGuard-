@@ -1,15 +1,16 @@
 {
   "name": "bhramguard-extension",
-  "displayName": "BhramGuard Preview",
+  "displayName": "BhramGuard",
   "version": "0.0.1",
-  "description": "Preview BhramGuard's message and link inspection interface with local example results. Live analysis is not connected yet.",
+  "description": "Inspect pasted messages and links with BhramGuard's risk analysis service. Scan on demand without an account.",
   "author": "BIDUR SIWAKOTI",
   "scripts": {
-    "dev": "plasmo dev",
-    "build": "plasmo build",
+    "dev": "node scripts/plasmo.mjs dev",
+    "build": "node scripts/plasmo.mjs build",
+    "build:release": "node scripts/plasmo.mjs build --release",
     "package": "plasmo package",
     "typecheck": "tsc --noEmit",
-    "test": "npm run build && playwright test"
+    "test": "node scripts/test.mjs"
   },
   "dependencies": {
     "plasmo": "0.90.5",
@@ -29,6 +30,11 @@
     "typescript": "5.3.3"
   },
   "manifest": {
-    "host_permissions": []
+    "permissions": [
+      "storage"
+    ],
+    "host_permissions": [
+      "$PLASMO_PUBLIC_API_HOST"
+    ]
   }
 }
