@@ -22,6 +22,12 @@ npm run dev
 
 In Chrome's extensions page, enable Developer mode and **Load unpacked** from `build/chrome-mv3-dev`. For an optimized local build use `npm run build` and load `build/chrome-mv3-prod`. The default service is `http://127.0.0.1:8000`.
 
+## Popup and side panel
+
+The toolbar icon still opens the popup. Choose **Open side panel** to keep the same scanner beside your webpage (Chrome 116+). Reload the extension after updating so Chrome registers the side panel and its permission. Both views share the last submitted scan state; unsent drafts stay in the view where you typed them and are not copied into storage. Close the panel with the browser's panel controls. A panel-opening error leaves popup scanning available.
+
+The side panel is a second view of the manual scanner. It does not enable automatic page scanning or request access to page content.
+
 ## API configuration
 
 The build wrapper injects one fixed API origin and its corresponding host permission. Requests cannot choose another destination. Only HTTP loopback or HTTPS origins are accepted; no path, query, credentials or trailing slash. Chrome host permissions are host/scheme scoped; the request URL additionally fixes the configured port and `/api/v1/scan` path.

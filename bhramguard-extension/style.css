@@ -22,6 +22,43 @@ body {
 main {
   padding: 18px;
 }
+body:has(.sidepanel-surface) {
+  width: 100%;
+}
+.sidepanel-surface {
+  width: 100%;
+  max-width: 560px;
+  min-height: 100vh;
+  margin-inline: auto;
+}
+.panel-option {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  margin-top: 14px;
+}
+.panel-open {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 11px;
+  border-radius: 9px;
+  border: 1px solid #456575;
+  background: #102332;
+  color: #d9f6f1;
+  font-size: 12px;
+}
+.panel-open:hover {
+  background: #203c49;
+}
+.panel-open svg {
+  width: 16px;
+  height: 16px;
+}
+.panel-option > span {
+  color: var(--muted);
+  font-size: 11px;
+}
 header {
   display: flex;
   align-items: center;

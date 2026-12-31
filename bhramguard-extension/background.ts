@@ -88,7 +88,9 @@ async function handle(message: unknown): Promise<ScanState> {
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (
     sender.id !== chrome.runtime.id ||
-    sender.url !== chrome.runtime.getURL("popup.html")
+    !["popup.html", "sidepanel.html"].some(
+      (path) => sender.url === chrome.runtime.getURL(path)
+    )
   )
     return false
   handle(message).then(

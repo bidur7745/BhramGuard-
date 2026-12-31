@@ -2,7 +2,7 @@ import logo from "data-base64:~assets/brand.png"
 import { useEffect, useRef, useState } from "react"
 
 import { API_ORIGIN } from "./lib/api"
-import { inputError, limits } from "./lib/contracts"
+import { inputError, limits, STATE_KEY } from "./lib/contracts"
 import type { Mode, ScanState } from "./lib/contracts"
 
 import "./style.css"
@@ -71,7 +71,13 @@ async function message(data: object): Promise<ScanState> {
   }
 }
 
-function IndexPopup() {
+export function Scanner({
+  surface = "popup"
+}: {
+  surface?: "popup" | "sidepanel"
+}) {
+  const [windowId, setWindowId] = useState<number>()
+  const [panelError, setPanelError] = useState("")
   const [mode, setMode] = useState<Mode>("message")
   const [input, setInput] = useState("")
   const [state, setState] = useState<ScanState>({ status: "idle" })
@@ -85,6 +91,61 @@ function IndexPopup() {
   const scanning = state.status === "pending"
   const result = state.status === "result" ? state.result : null
   const limit = mode === "message" ? limits.text : limits.url
+
+  useEffect(() => {
+    if (surface !== "popup") return
+    let cancelled = false
+    chrome.windows
+      .getCurrent()
+      .then((current) => {
+        if (!cancelled) setWindowId(current.id)
+      })
+      .catch(() => {
+        if (!cancelled)
+          setPanelError(
+            "Could not find the browser window. Reopen the popup to try again."
+          )
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [surface])
+
+  useEffect(() => {
+    const onChange = (
+      changes: { [key: string]: chrome.storage.StorageChange },
+      area: string
+    ) => {
+      // Keep an empty companion view up to date without replacing an unsent draft.
+      if (area !== "session" || !changes[STATE_KEY]?.newValue || input.trim())
+        return
+      const next = changes[STATE_KEY].newValue as ScanState
+      setState(next)
+      if (next.status !== "idle") setMode(next.mode)
+    }
+    chrome.storage.onChanged.addListener(onChange)
+    return () => chrome.storage.onChanged.removeListener(onChange)
+  }, [input])
+
+  function openSidePanel() {
+    setPanelError("")
+    if (!chrome.sidePanel?.open) {
+      setPanelError(
+        "Side panel opening requires Chrome 116 or newer. You can keep scanning in this popup."
+      )
+      return
+    }
+    if (windowId === undefined) {
+      setPanelError("The browser window is not ready. Try again in a moment.")
+      return
+    }
+    // Call directly from the click handler to retain Chrome's user gesture.
+    chrome.sidePanel.open({ windowId }).catch(() => {
+      setPanelError(
+        "Could not open the side panel. Reload the extension and try again; the popup is still available."
+      )
+    })
+  }
 
   useEffect(() => {
     mounted.current = true
@@ -162,7 +223,10 @@ function IndexPopup() {
   }
 
   return (
-    <main>
+    <main
+      className={
+        surface === "sidepanel" ? "sidepanel-surface" : "popup-surface"
+      }>
       <header>
         <span className="brand-mark">
           <img src={logo} alt="" />
@@ -268,6 +332,23 @@ function IndexPopup() {
           </p>
         </fieldset>
       </form>
+      {surface === "popup" && (
+        <div className="panel-option">
+          <button type="button" className="panel-open" onClick={openSidePanel}>
+            <ScanIcon kind="arrow" />
+            <span>Open side panel</span>
+          </button>
+          <span>Keep your scanner beside the page.</span>
+          {input.trim() && (
+            <span>Your unsubmitted draft stays in this popup.</span>
+          )}
+          {panelError && (
+            <p className="validation" role="alert">
+              {panelError}
+            </p>
+          )}
+        </div>
+      )}
       <section
         className={`output ${result?.risk_level || ""} ${state.status === "idle" && !connectionError ? "is-empty" : ""} ${connectionError || state.status === "error" ? "has-error" : ""}`}
         aria-live="polite"
@@ -370,4 +451,6 @@ function IndexPopup() {
     </main>
   )
 }
-export default IndexPopup
+export default function IndexPopup() {
+  return <Scanner />
+}

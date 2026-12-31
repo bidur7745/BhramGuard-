@@ -31,7 +31,8 @@
   },
   "manifest": {
     "permissions": [
-      "storage"
+      "storage",
+      "sidePanel"
     ],
     "host_permissions": [
       "$PLASMO_PUBLIC_API_HOST"
